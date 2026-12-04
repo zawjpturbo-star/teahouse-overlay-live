@@ -1,6 +1,6 @@
 const http = require("http");
 const WebSocket = require("ws");
-const { WebcastPushConnection } = require("tiktok-live-connector");
+const { TikTokLiveConnection } = require("tiktok-live-connector");
 
 const port = process.env.PORT || 8080;
 
@@ -29,76 +29,61 @@ function connectTikTok(username) {
   if (tiktokConn && currentUser === cleanUser) return;
 
   if (tiktokConn) {
-    try { tiktokConn.disconnect(); } catch (_) {}
+    try {
+      tiktokConn.disconnect();
+    } catch (_) {}
     tiktokConn = null;
   }
 
   currentUser = cleanUser;
-  tiktokConn = new WebcastPushConnection(cleanUser, {
+  tiktokConn = new TikTokLiveConnection(cleanUser, {
     processInitialData: false,
-    enableExtendedGiftInfo: true
+    enableExtendedGiftInfo: false
   });
 
-  tiktokConn.connect()
+  tiktokConn
+    .connect()
     .then((state) => {
       console.log(`Connected to @${cleanUser} (roomId: ${state.roomId})`);
-      broadcast({ type: "status", message: `@${cleanUser} Live ချိတ်ဆက်ပြီးပါပြီ` });
+      broadcast({
+        type: "status",
+        message: `@${cleanUser} Live ချိတ်ဆက်ပြီးပါပြီ`
+      });
     })
     .catch((err) => {
-      console.error("TikTok connect error:", err.message);
+      console.error("TikTok connect error:", err && err.message ? err.message : err);
       currentUser = "";
     });
 
   tiktokConn.on("chat", (data) => {
     broadcast({
       type: "comment",
-      username: data.nickname || data.uniqueId,
-      comment: data.comment
+      username: (data && data.user && (data.user.nickname || data.user.uniqueId)) || data.nickname || data.uniqueId || null,
+      comment: (data && (data.comment || data.text || "")) || ""
     });
   });
 
   tiktokConn.on("gift", (data) => {
-    if (data.giftType === 1 && !data.repeatEnd) return;
+    if (data && data.giftType === 1 && !data.repeatEnd) return;
     broadcast({
       type: "gift",
-      username: data.nickname || data.uniqueId,
-      giftName: data.giftName
-    });
-  });
-
-  tiktokConn.on("member", (data) => {
-    broadcast({
-      type: "join",
-      username: data.nickname || data.uniqueId
-    });
-  });
-
-  tiktokConn.on("follow", (data) => {
-    broadcast({
-      type: "follow",
-      username: data.nickname || data.uniqueId
+      username: (data && data.user && (data.user.nickname || data.user.uniqueId)) || data.nickname || data.uniqueId || null,
+      giftName: (data && data.gift && data.gift.giftName) || data.giftName || "",
+      repeatCount: (data && data.repeatCount) || 1
     });
   });
 }
 
-wss.on("connection", (ws, req) => {
-  try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const userParam = url.searchParams.get("user");
-    if (userParam) connectTikTok(userParam);
-  } catch (_) {}
-
+wss.on("connection", (ws) => {
   ws.on("message", (data) => {
     const rawStr = data.toString();
 
-    // Relay raw messages to all connected clients as before
     wss.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) {
         client.send(rawStr);
       }
     });
 
-    // Also handle join_live requests to connect TikTok Live
     try {
       const parsed = JSON.parse(rawStr);
       if (parsed && parsed.type === "join_live" && parsed.username) {
