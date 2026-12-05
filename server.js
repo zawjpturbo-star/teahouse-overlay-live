@@ -28,17 +28,20 @@ function handleChatEvent(data) {
     data?.nickname ||
     data?.uniqueId ||
     "Viewer";
+
   const comment =
     (data &&
       (data.comment ||
+        data.content ||
         data.text ||
         data.message ||
+        data.msgContent ||
         (data.common && (data.common.defaultStr || data.common.text)))) ||
     "";
 
   console.log("CHAT RECEIVED:", user, "->", JSON.stringify(comment));
   if (!comment) {
-    console.log("RAW CHAT DATA:", JSON.stringify(data).slice(0, 500));
+    console.log("RAW CHAT DATA:", JSON.stringify(data).slice(0, 1500));
   }
 
   broadcast({
@@ -47,8 +50,6 @@ function handleChatEvent(data) {
     comment: comment
   });
 }
-
-
 
 function connectTikTok(username) {
   const cleanUser = String(username || "").trim().replace(/^@+/, "");
