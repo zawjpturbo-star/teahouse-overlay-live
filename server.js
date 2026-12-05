@@ -22,16 +22,24 @@ function broadcast(obj) {
     }
   });
 }
-
 function handleChatEvent(data) {
   const user =
     (data && data.user && (data.user.nickname || data.user.uniqueId)) ||
     data?.nickname ||
     data?.uniqueId ||
     "Viewer";
-  const comment = (data && (data.comment || data.text || data.message || "")) || "";
+  const comment =
+    (data &&
+      (data.comment ||
+        data.text ||
+        data.message ||
+        (data.common && (data.common.defaultStr || data.common.text)))) ||
+    "";
 
-  console.log("CHAT RECEIVED:", user, "->", comment);
+  console.log("CHAT RECEIVED:", user, "->", JSON.stringify(comment));
+  if (!comment) {
+    console.log("RAW CHAT DATA:", JSON.stringify(data).slice(0, 500));
+  }
 
   broadcast({
     type: "comment",
@@ -39,6 +47,8 @@ function handleChatEvent(data) {
     comment: comment
   });
 }
+
+
 
 function connectTikTok(username) {
   const cleanUser = String(username || "").trim().replace(/^@+/, "");
