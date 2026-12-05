@@ -1,6 +1,6 @@
 const http = require("http");
 const WebSocket = require("ws");
-const { TikTokLiveConnection } = require("tiktok-live-connector");
+const { TikTokLiveConnection, WebcastEvent } = require("tiktok-live-connector");
 
 const port = process.env.PORT || 8080;
 
@@ -20,6 +20,23 @@ function broadcast(obj) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(msg);
     }
+  });
+}
+
+function handleChatEvent(data) {
+  const user =
+    (data && data.user && (data.user.nickname || data.user.uniqueId)) ||
+    data?.nickname ||
+    data?.uniqueId ||
+    "Viewer";
+  const comment = (data && (data.comment || data.text || data.message || "")) || "";
+
+  console.log("CHAT RECEIVED:", user, "->", comment);
+
+  broadcast({
+    type: "comment",
+    username: user,
+    comment: comment
   });
 }
 
@@ -55,21 +72,28 @@ function connectTikTok(username) {
       currentUser = "";
     });
 
-  tiktokConn.on("chat", (data) => {
-    broadcast({
-      type: "comment",
-      username: (data && data.user && (data.user.nickname || data.user.uniqueId)) || data.nickname || data.uniqueId || null,
-      comment: (data && (data.comment || data.text || "")) || ""
-    });
-  });
+  if (WebcastEvent && WebcastEvent.CHAT) {
+    tiktokConn.on(WebcastEvent.CHAT, handleChatEvent);
+  }
+  tiktokConn.on("chat", handleChatEvent);
 
   tiktokConn.on("gift", (data) => {
     if (data && data.giftType === 1 && !data.repeatEnd) return;
+    const giftUser =
+      (data && data.user && (data.user.nickname || data.user.uniqueId)) ||
+      data?.nickname ||
+      data?.uniqueId ||
+      "Viewer";
+    const giftName = (data && data.gift && data.gift.giftName) || data?.giftName || "";
+    const repeatCount = (data && data.repeatCount) || 1;
+
+    console.log("GIFT RECEIVED:", giftUser, "->", giftName, "x" + repeatCount);
+
     broadcast({
       type: "gift",
-      username: (data && data.user && (data.user.nickname || data.user.uniqueId)) || data.nickname || data.uniqueId || null,
-      giftName: (data && data.gift && data.gift.giftName) || data.giftName || "",
-      repeatCount: (data && data.repeatCount) || 1
+      username: giftUser,
+      giftName: giftName,
+      repeatCount: repeatCount
     });
   });
 }
